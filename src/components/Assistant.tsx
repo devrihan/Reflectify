@@ -103,7 +103,9 @@ export default function Assistant({ onCrisis, onTalkingChange }: Props) {
             ? 'Type a message below'
             : live.muted
               ? 'Microphone muted'
-              : 'Listening…';
+              : live.hearing
+                ? 'I can hear you…'
+                : 'Listening…';
 
   if (!consented) {
     return (
@@ -225,6 +227,28 @@ export default function Assistant({ onCrisis, onTalkingChange }: Props) {
             <p className="mt-3 text-lg text-soft">
               "I've had a lot on my mind." "I can't sleep." "I just want someone to listen." Any of those is enough.
             </p>
+          </div>
+        )}
+
+        {active && live.usingMic && live.silent && (
+          <div role="alert" className="mt-4 rounded-2xl bg-ground p-4">
+            <p className="font-medium">No sound is coming from your microphone yet.</p>
+            <p className="mt-1">
+              If you've been speaking, it may be muted on your headset or in your computer's sound settings. You can also pick
+              another one:
+            </p>
+            <select
+              value={live.microphone}
+              onChange={(event) => void live.chooseMicrophone(event.target.value)}
+              aria-label="Microphone"
+              className="field mt-3 w-full max-w-md py-2"
+            >
+              {live.microphones.map((device, index) => (
+                <option key={device.deviceId} value={device.deviceId}>
+                  {device.label || `Microphone ${index + 1}`}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 

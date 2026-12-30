@@ -26,11 +26,30 @@ interface ServerMessage {
   };
 }
 
+/** Peaks out of 32768. A muted microphone sends pure or almost pure silence. */
+const SPEECH_PEAK = 1500;
+const SILENT_AFTER_MS = 6000;
+
+const openMicrophone = (deviceId?: string) =>
+  navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+    },
+  });
+
 interface Session {
   closed: boolean;
   socket?: WebSocket;
   stream?: MediaStream;
   micContext?: AudioContext;
+  micSource?: MediaStreamAudioSourceNode;
+  micNode?: AudioWorkletNode;
+  /** When we started waiting to hear something, and when we last did. */
+  waitingSince: number;
+  heardAt: number;
   speaker: AudioContext;
   playing: Set<AudioBufferSourceNode>;
   playAt: number;
@@ -55,6 +74,10 @@ export function useLiveSession(onCrisis: () => void) {
   const [speaking, setSpeaking] = useState(false);
   const [usingMic, setUsingMic] = useState(false);
   const [muted, setMutedState] = useState(false);
+  const [hearing, setHearing] = useState(false);
+  const [silent, setSilent] = useState(false);
+  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
+  const [microphone, setMicrophone] = useState('');
   const session = useRef<Session | null>(null);
   const mutedRef = useRef(false);
   const nextId = useRef(1);
@@ -81,6 +104,8 @@ export function useLiveSession(onCrisis: () => void) {
       setStatus('idle');
       setSpeaking(false);
       setUsingMic(false);
+      setHearing(false);
+      setSilent(false);
       setNotice(message);
     }
   }, []);
@@ -175,6 +200,38 @@ export function useLiveSession(onCrisis: () => void) {
     [append, play, stopPlayback]
   );
 
+  const listenTo = useCallback((live: Session, stream: MediaStream) => {
+    if (!live.micContext || !live.micNode) return;
+    live.micSource?.disconnect();
+    if (live.stream !== stream) live.stream?.getTracks().forEach((track) => track.stop());
+    live.stream = stream;
+    live.micSource = live.micContext.createMediaStreamSource(stream);
+    live.micSource.connect(live.micNode);
+    live.heardAt = 0;
+    live.waitingSince = Date.now();
+    setSilent(false);
+    setMicrophone(stream.getAudioTracks()[0]?.getSettings().deviceId ?? '');
+    void navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => setMicrophones(devices.filter((device) => device.kind === 'audioinput')));
+  }, []);
+
+  const chooseMicrophone = useCallback(
+    async (deviceId: string) => {
+      const live = session.current;
+      if (!live) return;
+      try {
+        const stream = await openMicrophone(deviceId);
+        if (live.closed) return stream.getTracks().forEach((track) => track.stop());
+        listenTo(live, stream);
+        setNotice(null);
+      } catch {
+        setNotice('That microphone could not be started. Try another one, or type instead.');
+      }
+    },
+    [listenTo]
+  );
+
   const start = useCallback(
     async (withMic: boolean) => {
       if (session.current) return;
@@ -186,6 +243,8 @@ export function useLiveSession(onCrisis: () => void) {
         userMessage: null,
         modelMessage: null,
         wasInterrupted: false,
+        waitingSince: 0,
+        heardAt: 0,
       };
       session.current = live;
       texts.current.clear();
@@ -198,9 +257,7 @@ export function useLiveSession(onCrisis: () => void) {
       let mic: AudioWorkletNode | undefined;
       if (withMic) {
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          });
+          const stream = await openMicrophone();
           live.stream = stream;
           if (live.closed) return stream.getTracks().forEach((track) => track.stop());
           const context = new AudioContext();
@@ -208,7 +265,8 @@ export function useLiveSession(onCrisis: () => void) {
           await context.audioWorklet.addModule('/mic-worklet.js');
           if (live.closed) return;
           mic = new AudioWorkletNode(context, 'mic-processor');
-          context.createMediaStreamSource(stream).connect(mic);
+          live.micNode = mic;
+          listenTo(live, stream);
         } catch (error) {
           return close(live, microphoneError(error));
         }
@@ -236,6 +294,7 @@ export function useLiveSession(onCrisis: () => void) {
             const message = JSON.parse(raw) as ServerMessage;
             if (message.setupComplete) {
               ready = true;
+              live.waitingSince = Date.now();
               setStatus('live');
             }
             handle(live, message);
@@ -254,6 +313,13 @@ export function useLiveSession(onCrisis: () => void) {
           mic.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
             if (!ready || socket.readyState !== WebSocket.OPEN) return;
             const chunk = new Uint8Array(event.data);
+            const samples = new Int16Array(event.data);
+            const loud = !mutedRef.current && samples.some((sample) => Math.abs(sample) > SPEECH_PEAK);
+            const now = Date.now();
+            if (loud) live.heardAt = now;
+            if (mutedRef.current) live.waitingSince = now;
+            setHearing(now - live.heardAt < 500);
+            setSilent(!live.heardAt && now - live.waitingSince > SILENT_AFTER_MS);
             // While muted, silence keeps the session from timing out.
             if (mutedRef.current) chunk.fill(0);
             socket.send(
@@ -265,7 +331,7 @@ export function useLiveSession(onCrisis: () => void) {
         close(live, 'Could not reach the assistant. Check your connection and try again.');
       }
     },
-    [close, handle, setMuted]
+    [close, handle, listenTo, setMuted]
   );
 
   const sendText = useCallback(
@@ -284,5 +350,5 @@ export function useLiveSession(onCrisis: () => void) {
 
   const stop = useCallback(() => close(session.current), [close]);
 
-  return { status, messages, notice, speaking, usingMic, muted, setMuted, start, stop, sendText };
+  return { status, messages, notice, speaking, usingMic, muted, setMuted, hearing, silent, microphones, microphone, chooseMicrophone, start, stop, sendText };
 }
