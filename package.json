@@ -7,16 +7,30 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "esbuild tests/lib.test.ts tests/community.test.ts --bundle --packages=external --platform=node --format=esm --out-extension:.js=.mjs --outdir=node_modules/.cache/tests --log-level=warning && node node_modules/.cache/tests/lib.test.mjs && node node_modules/.cache/tests/community.test.mjs",
+    "typecheck": "tsc -b --noEmit",
+    "db:setup": "node db/setup.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource/caveat": "^6.0.1",
+    "@fontsource/courier-prime": "^6.0.0",
+    "@fontsource/dancing-script": "^6.0.1",
+    "@fontsource/kalam": "^6.0.0",
+    "@fontsource/lora": "^6.0.1",
+    "@fontsource/noto-sans-devanagari": "^6.0.0",
     "lucide-react": "^0.344.0",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^9.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^9.9.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",

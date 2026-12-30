@@ -3,29 +3,93 @@
 @tailwind utilities;
 
 @layer base {
-  html {
-    scroll-behavior: smooth;
+  :root {
+    color-scheme: light;
   }
-  
+
   body {
-    @apply antialiased bg-gray-900 text-gray-100;
+    @apply bg-ground font-sans text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-accent;
+  }
+
+  .on-dark :focus-visible {
+    @apply outline-white;
   }
 }
 
 @layer components {
+  .page {
+    @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
+  }
+
+  .title {
+    @apply text-5xl leading-[0.95] sm:text-6xl lg:text-7xl;
+  }
+
   .btn {
-    @apply px-4 py-2 rounded-lg transition-all duration-300;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
-  
+
   .btn-primary {
-    @apply bg-violet-600 text-white hover:bg-violet-700 hover:scale-105;
+    @apply bg-accent text-white hover:bg-ink;
   }
 
-  .glass-card {
-    @apply bg-gray-800/50 backdrop-blur-lg border border-gray-700/50;
+  .btn-quiet {
+    @apply border border-ink/40 hover:border-ink;
   }
 
-  .hover-effect {
-    @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-violet-500/20;
+  .on-dark .btn-primary {
+    @apply bg-violet text-ink hover:bg-white;
+  }
+
+  .on-dark .btn-quiet {
+    @apply border-white/50 text-white hover:border-white;
+  }
+
+  .btn-help {
+    @apply bg-help text-white hover:bg-help/85;
+  }
+
+  .field {
+    @apply rounded-xl border border-soft/60 bg-surface px-4 py-2.5 placeholder-soft;
+  }
+
+  .chip {
+    @apply rounded-full border border-ink/40 px-3.5 py-1 text-sm transition-colors hover:border-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-white;
+  }
+
+  .link {
+    @apply underline underline-offset-4 hover:decoration-2;
+  }
+}
+
+.ring-speaking {
+  animation: ring 1.6s ease-out infinite;
+}
+
+@keyframes ring {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-speaking {
+    animation: none;
   }
 }
