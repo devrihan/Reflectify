@@ -2,6 +2,8 @@
 
 A mental wellness companion for the web: talk with a voice AI, keep a private diary, follow calming exercises and find a therapist nearby.
 
+**[Open Reflectify](https://reflectify-beta.vercel.app)**
+
 ![Home](docs/home.png)
 
 | Talk | Diary |
